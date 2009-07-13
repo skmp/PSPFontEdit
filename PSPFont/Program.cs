@@ -55,27 +55,39 @@ namespace PSPFont
         }
     }
 
-    class Fonty
+    class Fonty : Dictionary<char, FontGlyph>
     {
         public string family;
         public string style;
-        public FontGlyph[] Glyphs;
-        public FontGlyph[] ucs2;
-        public FontGlyph this[int idx]
-        {
-            get { return Glyphs[idx]; }
-            set { Glyphs[idx] = value; }
-        }
         public PGF_Header h;
+
+        public FontGlyph FirstGlyph
+        {
+            get
+            {
+                FontGlyph rv = null;
+                foreach (FontGlyph fg in Values)
+                    rv = rv == null || fg.ucs2 < rv.ucs2 ? fg : rv;
+                return rv;
+            }
+        }
+
+        public FontGlyph LastGlyph
+        {
+            get
+            {
+                FontGlyph rv = null;
+                foreach (FontGlyph fg in Values)
+                    rv = rv == null || fg.ucs2 > rv.ucs2 ? fg : rv;
+                return rv;
+            }
+        }
     }
     class FontGlyph
     {
         public char ucs2;
-        public int charid;
 
         public FontBitmap bitmap;
-     //   public int v_adjust;
-       // public int h_adjust;
 
         public float[] advance = new float[2];
         public float[] dimmetions = new float[2];
@@ -88,7 +100,7 @@ namespace PSPFont
 
         public override string ToString()
         {
-            return "charid " + charid + " Unicode id " + (int)ucs2 + 
+            return "Unicode id " + (int)ucs2 + 
                 "\nBitmap W,H\n    " + bitmap.w + "\n    " + bitmap.h +
                 "\nTop Left\n    " + top + "\n    " + left +
                 "\nAdvance X,Y\n    " + advance[0] + "\n    " + advance[1] +
@@ -127,17 +139,11 @@ namespace PSPFont
                 for (int i = 0; i < 64 && h->style[i] != 0; i++)
                     rv.style += (char)h->style[i];
             }
-            rv.Glyphs = pf.GetChars();
-            rv.ucs2 = new FontGlyph[65536];
+            FontGlyph[] Glyphs = pf.GetChars();
 
-            for (int i = 0; i < 65536; i++)
+            foreach (FontGlyph fg in Glyphs)
             {
-                int charid = pf.UnicodeToCharId(i);
-
-                if (charid<rv.Glyphs.Length)
-                    rv.ucs2[i] = rv.Glyphs[charid];
-                else
-                    rv.ucs2[i] = null;
+                rv[fg.ucs2] = fg;
             }
             pf.file.Close();
             return rv;
@@ -236,7 +242,7 @@ namespace PSPFont
             SetV(data, ref b, flags, 6);
 
             //'magic' number
-            //i realy think this is some metadata bout the character
+            //i realy think this is some metadata about the character
             //like type, etc
             SetV(data, ref b, fg.CharType, 7);
             //shadow id
@@ -296,7 +302,7 @@ namespace PSPFont
             intmap2d adj_y = new intmap2d();
             intmap2d adv = new intmap2d();
             intmap2d dimms = new intmap2d();
-            foreach (FontGlyph fg in font.Glyphs)
+            foreach (FontGlyph fg in font.Values)
             {
                 max_x_adj_left = fontmax(max_x_adj_left, fg.x_adjust[0]);
                 min_x_adj_center = fontmin(min_x_adj_center, fg.x_adjust[1]);
@@ -356,14 +362,15 @@ namespace PSPFont
             header.dimension_table_len = (byte)dimms.Count;
 
             //charptr
-            header.charptr_len = (uint)font.Glyphs.Length;
+            header.charptr_len = (uint)font.Values.Count;
             header.charptr_bpe = 0;//wil be filled out later
 
             //charmap
-            header.charmap_len = (uint)((int)font.Glyphs[font.Glyphs.Length - 1].ucs2 - (int)font.Glyphs[0].ucs2)+1;
-            header.charmap_min = font.Glyphs[0].ucs2;
-            header.charmap_max = font.Glyphs[font.Glyphs.Length - 1].ucs2;
-            header.charmap_bpe = (uint)Math.Ceiling(Math.Log(header.charptr_len, 2));//figure out how many bits we need
+            header.charmap_min = font.FirstGlyph.ucs2;
+            header.charmap_max = font.LastGlyph.ucs2;
+
+            header.charmap_len =(uint)(header.charmap_max - header.charmap_min + 1);
+            header.charmap_bpe = (uint)Math.Ceiling(Math.Log(header.charmap_len, 2));//figure out how many bits we need
             
             //rest stuff
             //dimension table
@@ -381,28 +388,38 @@ namespace PSPFont
             //?
 
             // charmap(header.charmap_len, header.charmap_bpe)
-            //lets fill in charmap !
-            uint[] charmap = new uint[header.charmap_len];
-            for (int i = header.charmap_min; i <= header.charmap_max; i++)
-            {
-                charmap[i - header.charmap_min] = font.ucs2[i] == null ? 0xFFFFFFFF : (uint)font.ucs2[i].charid;
-            }
+            //lets fill in charmap & generate chars !
+
             // charptr(header.charptr_len, header.charptr_bpe)
             uint[] charptr = new uint[header.charptr_len];
+
+            uint[] charmap = new uint[header.charmap_len];
+            uint charid = 0;
+
             //font data !
             byte[] data = new byte[16 * 1024 * 1024];//i allready use .net, overkill on memory is like saying hello .. ;)
-
             uint bit = 0;
-            for (int i = 0; i < header.charptr_len; i++)
-            {
-                charptr[i] = bit / (4 * 8);
-                //write font metric & data !
-                WriteMetric(data, ref bit, font[i], GetIDXVALUE(dimms, font[i].dimmetions), GetIDXVALUE(adj_x, font[i].x_adjust)
-                    , GetIDXVALUE(adj_y, font[i].y_adjust), (uint)adv[intify(font[i].advance)]);
 
-                //allign to next dword
-                bit = ((bit + (4 * 8) - 1) / (4 * 8)) * (4 * 8);
+            for (int i = header.charmap_min; i <= header.charmap_max; i++)
+            {
+                char cg = (char)i;
+                if (font.ContainsKey(cg))
+                {
+                    charptr[charid] = bit / (4 * 8);
+                    //write font metric & data !
+                    WriteMetric(data, ref bit, font[cg], GetIDXVALUE(dimms, font[cg].dimmetions), GetIDXVALUE(adj_x, font[cg].x_adjust)
+                        , GetIDXVALUE(adj_y, font[cg].y_adjust), (uint)adv[intify(font[cg].advance)]);
+
+                    //allign to next dword
+                    bit = ((bit + (4 * 8) - 1) / (4 * 8)) * (4 * 8);
+
+                    charmap[i - header.charmap_min] = charid++;
+                }
+                else
+                    charmap[i - header.charmap_min] = 0xFFFFFFFF;
             }
+
+            if (header.charptr_len != charid) throw new Exception("Internal error!");
             
             Array.Resize(ref data, (int)bit / 8);
             //we can finaly fill this one !
@@ -496,7 +513,7 @@ namespace PSPFont
                 byte[][] bmp = GetBMP(charid, PGF_CHARGLYPH);
 
                 //fill in the info !
-                fg.charid = charid;
+                //fg.charid = charid;
                 fg.ucs2 = (char)(i+header.charmap_min);//i still need to look that up %)
                 fg.top = g.top;
                 fg.left = g.left;

@@ -10,32 +10,28 @@ namespace PSPFont
 {
     public partial class Form1 : Form
     {
-        //pspFont p;
-       // pspGlyph glyph;
-        //FontGlyph[] fg;
         Fonty font;
         FontGlyph SelectedGlyph;
         Brush[] colors = new Brush[16];
 
         class StrObj
         {
-            public StrObj(FontGlyph g,int i)
+            public StrObj(FontGlyph g)
             {
-                ucs2 = (char)(i);
-                str = "Glyph " + i.ToString() + " " + (g == null ? "-1" : g.charid.ToString()) + " " + ucs2;
+                str = "Glyph " + (int)g.ucs2 + " " + g.ucs2;
                 glyph = g;
             }
             public string str;
             public FontGlyph glyph;
-            public char ucs2;
             public override string ToString()
             {
                 return str;
             }
         }
-        StrObj GetStr(int i)
+        
+        StrObj GetStr(FontGlyph fg)
         {
-            return new StrObj(font.ucs2[i], i);
+            return new StrObj(fg);
         }
         public Form1()
         {
@@ -57,10 +53,9 @@ namespace PSPFont
                 pspFont.SaveFont(font, dlg.FileName + ".editor.0");
 
                 //fg = p.GetChars();
-                for (int i = 0; i < font.Glyphs.Length; i++)
+                foreach(FontGlyph fg in font.Values)
                 {
-                    if (font[i] != null)
-                        listBox1.Items.Add(GetStr((int)font[i].ucs2));
+                    listBox1.Items.Add(GetStr(fg));
                 }
             }
         }
@@ -127,6 +122,7 @@ namespace PSPFont
         
         private void toolStripMenuItem1_Click(object sender, EventArgs e)
         {
+            /*
             uint v =(uint) p.UnicodeToCharId(listBox1.SelectedIndex + p.header.charmap_min);
 
             if (charid2ptr.Show(ref v, "Unicode to charid for " + ((char)(listBox1.SelectedIndex + p.header.charmap_min)).ToString()))
@@ -134,10 +130,12 @@ namespace PSPFont
                 p.charmap[listBox1.SelectedIndex] = v;
                 listBox1.Items[listBox1.SelectedIndex] = GetStr(listBox1.SelectedIndex);
             }
+            */
         }
 
         private void toolStripMenuItem2_Click(object sender, EventArgs e)
         {
+            /*
             uint v = p.charptr[(uint)p.UnicodeToCharId(listBox1.SelectedIndex + p.header.charmap_min)];
 
             if (charid2ptr.Show(ref v, "Charid info for " + ((char)(listBox1.SelectedIndex + p.header.charmap_min)).ToString()))
@@ -145,10 +143,12 @@ namespace PSPFont
                 p.charptr[listBox1.SelectedIndex] = v;
                 listBox1.Items[listBox1.SelectedIndex] = GetStr(listBox1.SelectedIndex);
             }
+            */
         }
 
         private void dupplicateCharactersToolStripMenuItem_Click(object sender, EventArgs e)
         {
+            /*
             string rv = "";
             if (text2box.Show(ref rv, "List of characters to duplicate") && rv.Length != 0)
             {
@@ -181,10 +181,12 @@ namespace PSPFont
                     p.charmap[(uint)rv[i]-p.header.charmap_min] = charptr_base + (uint)i;
                 }
             }
+            */
         }
 
         private void fixSpacewidth1ToolStripMenuItem_Click(object sender, EventArgs e)
         {
+            /*
             pspGlyph g = p.GetGlyph(p.UnicodeToCharId(listBox1.SelectedIndex + p.header.charmap_min));
             uint new_adv = (g.width) * 4 +3;
 
@@ -206,7 +208,7 @@ namespace PSPFont
 
            // MessageBox.Show("New Advance " + g.advance/4.0f);
             listBox1.SelectedIndex = listBox1.SelectedIndex;
-
+            */
         }
 
         private void saveToolStripMenuItem_Click(object sender, EventArgs e)
